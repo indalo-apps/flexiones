@@ -3,7 +3,7 @@ const {chromium}=require("playwright"),fs=require("fs"),http=require("http"),pat
 const R=path.join(__dirname,".."),AXE=fs.readFileSync(require.resolve("axe-core"),"utf8"),CAP=process.env.CAPTURAS;
 const T={".html":"text/html",".js":"text/javascript",".css":"text/css",".png":"image/png",".woff2":"font/woff2",".json":"application/json",".webmanifest":"application/manifest+json"};
 let ver=null,bien=0,mal=0;const ok=(c,t)=>{c?bien++:(mal++,console.log("✗ "+t))};
-const PLAN=["2-3-4-3-2","3-4-4-3-2","4-4-3-5-4","5-6-6-4-4","7-6-6-5-3","8-8-6-7-6","10-6-10-8-6","12-8-8-10-8","14-10-14-8-8","20","16-12-14-10-10","16-16-12-11-10","18-16-12-12-10","20-16-14-12-12","22-12-18-12-12","24-20-16-12-8","26-20-14-12-10","28-22-14-12-10","28-22-14-12-12","30-20-20-10-10"];
+const PLAN=["2-3-4-3-2","3-4-4-3-2","4-4-3-5-4","5-6-6-4-4","7-6-6-5-3","8-8-6-7-6","10-6-10-8-6","12-8-8-10-8","14-10-14-8-8","20","16-12-14-10-10","16-16-12-11-10","18-16-12-12-10","20-16-14-12-12","22-12-18-12-12","24-20-16-12-8","26-20-14-12-10","28-22-14-12-10","28-22-14-12-12","30-20-20-10-10","32-22-18-14-12","34-24-18-14-12","35-25-20-15-12","36-26-20-16-12","40","38-28-22-16-14","40-28-22-18-14","42-30-24-18-14","44-30-24-18-16","45","45-32-24-20-16","46-34-26-20-16","48-34-26-20-16","40-30-20-15-10","50"];
 (async()=>{
  ok(cp.spawnSync("node",[path.join(R,"herramientas/sellar.js"),"--comprobar"]).status===0,"sellado al día");
  const srv=http.createServer((q,r)=>{let f=decodeURIComponent(q.url.split("?")[0]);if(f.endsWith("/"))f+="index.html";const a=path.join(R,f);if(ver&&f==="/version.json"){r.end(JSON.stringify({version:ver}));return}if(!fs.existsSync(a)){r.statusCode=404;r.end();return}
@@ -15,7 +15,7 @@ const PLAN=["2-3-4-3-2","3-4-4-3-2","4-4-3-5-4","5-6-6-4-4","7-6-6-5-3","8-8-6-7
    const mide=await p.evaluate(()=>({ancho:document.documentElement.scrollWidth<=innerWidth&&(!document.querySelector(".ses")||document.querySelector("#sesion").scrollWidth<=innerWidth),peq:[...document.querySelectorAll("button,a.btn")].filter(e=>e.offsetParent&&!e.closest("[inert]")).filter(e=>{const r=e.getBoundingClientRect();return r.width<43.5||r.height<43.5}).map(e=>e.outerHTML.slice(0,80))}));ok(mide.ancho,"sin desplazamiento lateral "+n);ok(!mide.peq.length,"44 px "+n+" "+mide.peq)};
  let p=await nueva();
  // Plan exacto
- await p.click('[data-tab="plan"]');ok(JSON.stringify(await p.$$eval(".dia .s",e=>e.map(x=>x.textContent)))===JSON.stringify(PLAN),"los 20 días, tal cual");await foto(p,"plan");
+ await p.click('[data-tab="plan"]');ok(JSON.stringify(await p.$$eval(".dia .s",e=>e.map(x=>x.textContent)))===JSON.stringify(PLAN),"los 35 días");await foto(p,"plan");
  // Aspecto y accesibilidad
  for(const th of ["light","dark"])for(const t of ["hoy","plan","progreso","ajustes"]){await p.click('[data-tab="ajustes"]');await p.click(`[data-pref="theme"][data-v="${th}"]`);await p.click(`[data-tab="${t}"]`);await axe(p,t+" "+th);if(t!=="plan")await foto(p,t+"-"+th)}
  // Sesión entera
@@ -33,7 +33,7 @@ const PLAN=["2-3-4-3-2","3-4-4-3-2","4-4-3-5-4","5-6-6-4-4","7-6-6-5-3","8-8-6-7
  await A(p,"cuenta");ok(/Terminar con 1/.test(await txt(p,'[data-a="hecha"]')),"terminar antes");await A(p,"hecha");await espera(p);await A(p,"ya");await espera(p);await A(p,"hecha");await espera(p);await A(p,"ya");await espera(p);await A(p,"hecha");await espera(p);
  ok(await p.isChecked('[value="repite"]'),"si falta algo propone repetir");for(let i=0;i<3;i++)await p.click('[data-aj="2"][data-d="1"]');await p.click('[data-aj="1"][data-d="1"]');
  ok(await p.isChecked('[value="sigue"]')&&/completado/.test(await txt(p,"#fin-t")),"si está todo propone seguir");await axe(p,"fin");await foto(p,"fin");
- await A(p,"guardar");ok(/Día 2 de 20/.test(await txt(p,"h1"))&&/ya has entrenado/.test(await txt(p,"#app")),"pasa al día 2");
+ await A(p,"guardar");ok(/Día 2 de 35/.test(await txt(p,"h1"))&&/ya has entrenado/.test(await txt(p,"#app")),"pasa al día 2");
  let s=await p.evaluate(()=>JSON.parse(localStorage["flexiones.v1"]));ok(s.log.length===1&&s.log[0].hechas.join()==="2,3,4,3,2","registro guardado");
  // Editar
  await p.click('[data-tab="plan"]');await p.click('[data-dia="2"]');await axe(p,"hoja día");await p.fill("#ed-dia","4-x");await p.click("[data-guarda-dia]");ok(/solo números/.test(await txt(p,"#ed-mal")),"serie mal escrita avisa");await p.fill("#ed-dia","5, 5 5");await p.click("[data-guarda-dia]");ok(/5-5-5/.test(await txt(p,'[data-dia="2"]')),"día editado");
@@ -49,7 +49,16 @@ const PLAN=["2-3-4-3-2","3-4-4-3-2","4-4-3-5-4","5-6-6-4-4","7-6-6-5-3","8-8-6-7
  await p.setInputFiles("#arch",{name:"c.json",mimeType:"application/json",buffer:copia});await A(p,"si");ok((await p.evaluate(()=>JSON.parse(localStorage["flexiones.v1"]).log.length))===2,"copia restaurada");
  await p.click('[data-tab="progreso"]');await p.click("[data-borra]");await A(p,"si");ok((await p.$$(".reg")).length===1,"borrar un registro");
  // Datos dañados
- await p.evaluate(()=>{localStorage["flexiones.v1"]='{"plan":[["<img>"],[0],5],"dia":-3,"log":[{"t":"x"},7]}';localStorage["flexiones.v1.curso"]='{"plan":[2],"hechas":[2],"fase":"serie"}'});await p.reload();ok(/Día 1 de 20/.test(await txt(p,"h1")),"datos dañados no rompen");
+ await p.evaluate(()=>{localStorage["flexiones.v1"]='{"plan":[["<img>"],[0],5],"dia":-3,"log":[{"t":"x"},7]}';localStorage["flexiones.v1.curso"]='{"plan":[2],"hechas":[2],"fase":"serie"}'});await p.reload();ok(/Día 1 de 35/.test(await txt(p,"h1")),"datos dañados no rompen");
+ // Paso de la 1.0 a la 1.1: se amplía el plan sin tocar, una sola vez, y no el cambiado
+ const pon=(o)=>p.evaluate(o=>{localStorage["flexiones.v1"]=JSON.stringify(o)},o),n20=PLAN.slice(0,20).map(x=>x.split("-").map(Number));
+ await pon({plan:n20,dia:20,log:[{t:1,dia:20,plan:n20[19],hechas:n20[19]}]});await p.reload();ok(/Día 21 de 35/.test(await txt(p,"h1")),"de 20 a 35 días y sigue en el 21");ok(/Te faltan 20/.test(await txt(p,"#app")),"faltan 20");
+ await pon({v:2,plan:n20,dia:3,log:[]});await p.reload();ok(/Día 4 de 20/.test(await txt(p,"h1")),"si se acorta a propósito, se respeta");await pon({plan:[[1],[2]],dia:1,log:[]});await p.reload();ok(/Día 2 de 2/.test(await txt(p,"h1")),"plan propio intacto");
+ // Prueba de máximo
+ await A(p,"prueba");await espera(p);await axe(p,"prueba");for(let i=0;i<3;i++)await A(p,"sube");await foto(p,"prueba");await A(p,"salir");await p.reload();ok(/Llevas 3 flexiones/.test(await txt(p,"#app")),"prueba a medias");await A(p,"seguir");await espera(p);await A(p,"acaba");await espera(p);await axe(p,"fin prueba");
+ ok(await p.inputValue("#num")==="3","lleva la cuenta");await p.fill("#num","");await A(p,"guardar");ok(/Escribe un número/.test(await txt(p,"#num-mal")),"pide un número");await p.fill("#num","50");await A(p,"guardar");
+ ok(/Día 2 de 2/.test(await txt(p,"h1"))&&/Conseguida/.test(await txt(p,"#app")),"50: meta conseguida y el día no avanza");await foto(p,"meta");await p.click('[data-tab="progreso"]');ok(/Prueba/.test(await txt(p,".reg")),"la prueba sale en el registro");await axe(p,"progreso con prueba");
+ await p.evaluate(()=>localStorage.removeItem("flexiones.v1"));await p.reload();
  // Sin conexión y actualización
  await p.evaluate(()=>navigator.serviceWorker.ready);await p.reload();await p.waitForFunction(()=>navigator.serviceWorker.controller);await p.context().setOffline(true);await p.reload();ok(/Día 1/.test(await txt(p,"h1")),"sin conexión");await p.context().setOffline(false);
  await A(p,"empezar");await espera(p);ver="9.9";await p.clock.runFor(95000);await p.waitForTimeout(300);await p.clock.runFor(4000);ok(await p.isVisible("#sesion"),"no se actualiza en mitad de la sesión");

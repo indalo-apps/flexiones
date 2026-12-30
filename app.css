@@ -44,6 +44,8 @@ a{color:inherit}
 .grande{height:210px}
 .resumen{display:flex;justify-content:space-between;gap:12px;margin:12px 0 16px;color:var(--muted);font-size:.95rem}
 .resumen b{color:var(--text)}
+.meta{height:18px;border:2px solid var(--text);border-radius:9px;overflow:hidden;margin:0 0 12px}.meta i{display:block;height:100%;background:var(--fill)}
+.card>p:last-child{margin-bottom:0}
 /* Plan */
 .dia{display:grid;grid-template-columns:3.4rem 1fr auto;gap:4px 12px;align-items:center;width:100%;min-height:64px;padding:8px 12px;border:2px solid transparent;border-radius:14px;background:var(--card);text-align:left;margin-bottom:8px}
 .dia .n{font:800 1.9rem/1 var(--num)}

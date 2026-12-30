@@ -2,7 +2,7 @@
 "use strict";
 const VERSION=document.querySelector('meta[name="app-version"]').content;
 const REPO="https://github.com/indalo-apps/flexiones";
-const NOVEDADES=[["1.0",["💪 Primera versión: plan de 20 días, cuenta de flexiones, descansos con aviso, progreso y plan editable."]]];
+const NOVEDADES=[["1.1",["🎯 La meta: 50 flexiones seguidas, con lo que te falta siempre a la vista.","📈 El plan sigue del día 21 al 35, hasta una serie de 50. Tus 20 días no cambian.","💥 Prueba de máximo: cuenta cuántas haces sin parar."]],["1.0",["💪 Primera versión: plan de 20 días, cuenta de flexiones, descansos con aviso, progreso y plan editable."]]];
 const PLAN0=`2-3-4-3-2
 3-4-4-3-2
 4-4-3-5-4
@@ -22,7 +22,23 @@ const PLAN0=`2-3-4-3-2
 26-20-14-12-10
 28-22-14-12-10
 28-22-14-12-12
-30-20-20-10-10`;
+30-20-20-10-10
+32-22-18-14-12
+34-24-18-14-12
+35-25-20-15-12
+36-26-20-16-12
+40
+38-28-22-16-14
+40-28-22-18-14
+42-30-24-18-14
+44-30-24-18-16
+45
+45-32-24-20-16
+46-34-26-20-16
+48-34-26-20-16
+40-30-20-15-10
+50`;
+const META=50,PROPIOS=20; // los 20 primeros días son de Carlos; los demás, la ampliación hasta 50
 const AVISO="Esta app es una ayuda para llevar la cuenta y puede contener errores. No es consejo médico. Si tienes una lesión, un problema de corazón o llevas mucho sin hacer ejercicio, consulta antes con tu médico. Para si notas dolor, mareo o presión en el pecho.";
 
 /* ===================== DATOS ===================== */
@@ -39,15 +55,19 @@ function leeLinea(t){const s=t.trim().replace(/^[*•]\s*/,"");if(!s||!/^\d+([\s
 function leePlan(t){const plan=[],mal=[];t.split(/\n/).forEach((l,i)=>{if(!l.trim())return;const s=leeLinea(l);s?plan.push(s):mal.push(i+1)});return {plan,mal}}
 const planBase=()=>leePlan(PLAN0).plan;
 function normaliza(o){o=o&&typeof o==="object"?o:{};
-  const p=(Array.isArray(o.plan)?o.plan:[]).map(serieOK).filter(Boolean).slice(0,200),plan=p.length?p:planBase();
-  const log=(Array.isArray(o.log)?o.log:[]).map(r=>{const h=r&&lista(r.hechas),q=r&&serieOK(r.plan);return h&&q&&Number.isFinite(r.t)?{t:r.t,dia:ent(r.dia,1,200,1),plan:q,hechas:h}:null}).filter(Boolean).sort((a,b)=>a.t-b.t);
-  return {plan,dia:ent(o.dia,0,plan.length,0),log}}
+  const p=(Array.isArray(o.plan)?o.plan:[]).map(serieOK).filter(Boolean).slice(0,200),b=planBase();let plan=p.length?p:b;
+  // Lo guardado con la 1.0 (sin «v»): si el plan es el de 20 días sin cambios, se amplía una sola vez
+  if(!o.v&&JSON.stringify(plan)===JSON.stringify(b.slice(0,PROPIOS)))plan=b;
+  const log=(Array.isArray(o.log)?o.log:[]).map(r=>{const h=r&&lista(r.hechas),q=r&&serieOK(r.plan);return h&&q&&Number.isFinite(r.t)?{t:r.t,dia:ent(r.dia,1,200,1),plan:q,hechas:h,...(r.prueba===true?{prueba:true}:{})}:null}).filter(Boolean).sort((a,b)=>a.t-b.t);
+  return {v:2,plan,dia:ent(o.dia,0,plan.length,0),log}}
 let S=normaliza(store.get(KEY,null));
 const PREF0={theme:"auto",fs:"m",descanso:60,sonido:true,vibra:true};
 let PREF=Object.assign({},PREF0,store.get(KEY+".pref",{}));PREF.descanso=ent(PREF.descanso,10,600,60);
 const guarda=()=>store.set(KEY,S),guardaPref=()=>store.set(KEY+".pref",PREF);
 // C: entrenamiento en curso; se guarda a cada paso para poder seguirlo si se cierra la app
-function leeCurso(){const c=store.get(KEY+".curso",null),p=c&&serieOK(c.plan);if(!p||!["serie","descanso","fin"].includes(c.fase))return null;
+function leeCurso(){const c=store.get(KEY+".curso",null),p=c&&serieOK(c.plan);if(!p||!["serie","descanso","fin","prueba"].includes(c.fase))return null;
+  if(c.prueba===true)return c.fase==="prueba"||c.fase==="fin"?{prueba:true,dia:ent(c.dia,1,200,1),plan:[META],hechas:c.fase==="fin"?[ent(c.hechas&&c.hechas[0],0,999,0)]:[],fase:c.fase,cuenta:ent(c.cuenta,0,999,0),hasta:0,total:60,sig:""}:null;
+  if(c.fase==="prueba")return null;
   const h=(Array.isArray(c.hechas)?c.hechas:[]).slice(0,p.length).map(n=>ent(n,0,999,0));
   if(c.fase==="fin"?h.length!==p.length:h.length>=p.length)return null;if(c.fase==="descanso"&&!h.length)return null;
   return {dia:ent(c.dia,1,200,1),plan:p,hechas:h,fase:c.fase,cuenta:c.fase==="serie"?ent(c.cuenta,0,p[h.length]-1,0):0,hasta:+c.hasta||0,total:ent(c.total,1,3600,60),sig:c.sig==="sigue"||c.sig==="repite"?c.sig:""}}
@@ -82,27 +102,31 @@ function barras(a,px,max,et){max=max||Math.max(...a,1);return `<div class="barra
 const SVI=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const TABS=[["hoy","Hoy",SVI('<path d="M4 20V14M8 20V10M12 20V5M16 20V10M20 20V14"/>')],["plan","Plan",SVI('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>')],["progreso","Progreso",SVI('<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>')],["ajustes","Ajustes",SVI('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>')]];
 let tab="hoy";
+const mejor=()=>Math.max(0,...S.log.flatMap(r=>r.hechas));
+function metaHTML(boton){const m=mejor(),l=S.log.find(r=>Math.max(...r.hechas)>=META);
+  return `<section class="card"><h2 class="t3">Meta: ${META} seguidas</h2><div class="meta" aria-hidden="true"><i style="width:${Math.min(100,m/META*100)}%"></i></div><p>${l?`<b>✓ Conseguida</b> el ${fecha(l.t)}. Tu mejor serie: <b>${m}</b>.`:m?`Tu mejor serie: <b>${m}</b>. Te ${META-m===1?"falta":"faltan"} <b>${META-m}</b>.`:"Haz la prueba para saber de cuántas partes."}</p>${boton?`<button class="btn block" data-a="prueba">Probar cuántas hago seguidas</button>`:""}</section>`}
 function vHoy(){
-  const fin=S.dia>=S.plan.length,p=S.plan[S.dia],ult=S.log[S.log.length-1];
+  const fin=S.dia>=S.plan.length,p=S.plan[S.dia],ult=S.log[S.log.length-1],ultP=S.log.filter(r=>!r.prueba).pop();
   const cab=t=>`<div class="cab"><h1>${t}</h1><span>${ult?"Último: "+cuando(ult.t):""}</span></div>`;
   let h=installBannerHTML();
+  if(C&&C.prueba){h+=cab("Prueba")+`<section class="card"><h2 style="margin-top:0">La tienes a medias</h2><p>Llevas ${flex(C.hechas[0]||C.cuenta)}.</p><div class="pila"><button class="btn pri gr block" data-a="seguir">Seguir</button><button class="btn block" data-a="descartar">Descartar</button></div></section>`;return h}
   if(C){const n=C.hechas.length;h+=cab("Día "+C.dia)+`<section class="card"><h2 style="margin-top:0">Lo tienes a medias</h2>${barras(C.plan,150)}<p style="margin-top:14px">${C.fase==="fin"?"Has hecho todas las series. Falta guardarlo.":`Llevas ${n} de ${ser(C.plan.length)}.`}</p><div class="pila"><button class="btn pri gr block" data-a="seguir">Seguir</button><button class="btn block" data-a="descartar">Descartar</button></div></section>`;return h}
-  if(fin){h+=cab("Plan terminado")+`<section class="card"><p>Has completado los ${S.plan.length} días. En total, <b>${flex(suma(S.log.flatMap(r=>r.hechas)))}</b>.</p><div class="pila"><button class="btn pri gr block" data-a="ultimo">Repetir el último día</button><button class="btn block" data-a="reiniciar">Empezar otra vez por el día 1</button><button class="btn block" data-a="editar">Escribir un plan nuevo</button></div></section>`;return h}
-  const hoy=ult&&haceDias(ult.t)<=0;
+  if(fin){h+=cab("Plan terminado")+`<section class="card"><p>Has completado los ${S.plan.length} días. En total, <b>${flex(suma(S.log.flatMap(r=>r.hechas)))}</b>.</p><div class="pila"><button class="btn pri gr block" data-a="ultimo">Repetir el último día</button><button class="btn block" data-a="reiniciar">Empezar otra vez por el día 1</button><button class="btn block" data-a="editar">Escribir un plan nuevo</button></div></section>`+metaHTML(true);return h}
+  const hoy=ultP&&haceDias(ultP.t)<=0;
   h+=cab(`Día ${S.dia+1} de ${S.plan.length}`)+`<section class="card">${barras(p,170)}<div class="resumen"><span><b>${flex(suma(p))}</b> en ${ser(p.length)}</span>${p.length>1?`<span>Descanso: <b>${mmss(PREF.descanso)}</b></span>`:""}</div>
-   ${hoy?`<p class="hintbox">✓ Hoy ya has entrenado. Este es el siguiente día del plan.</p>`:""}<button class="btn ${hoy?"":"pri "}gr block" data-a="empezar">Empezar</button></section>`;
+   ${hoy?`<p class="hintbox">✓ Hoy ya has entrenado. Este es el siguiente día del plan.</p>`:""}<button class="btn ${hoy?"":"pri "}gr block" data-a="empezar">Empezar</button></section>`+metaHTML(true);
   return h}
 function vPlan(){const max=Math.max(...S.plan.flat());
-  return `<div class="cab"><h1>Plan</h1><span>${S.plan.length} ${S.plan.length===1?"día":"días"} · ${flex(suma(S.plan.flat()))}</span></div>${S.plan.map((p,i)=>{const e=i<S.dia?"✓ Hecho":i===S.dia?"Te toca":"";
-  return `<button class="dia${i===S.dia?" hoy":""}" data-dia="${i}"${i===S.dia?' aria-current="true"':""}><span class="n"><small>Día</small>${i+1}</span><span><span class="mini" aria-hidden="true">${p.map(n=>`<i style="height:${alto(n,max)}%"></i>`).join("")}</span><span class="s">${p.join("-")}</span></span><span class="e"><b>${suma(p)}</b>${e}</span></button>`}).join("")}
+  return `<div class="cab"><h1>Plan</h1><span>${S.plan.length} ${S.plan.length===1?"día":"días"} · ${flex(suma(S.plan.flat()))}</span></div>${S.plan.map((p,i)=>{const sep=i===PROPIOS&&JSON.stringify(S.plan)===JSON.stringify(planBase())?`<h2>Ampliación hasta ${META}</h2>`:"",e=i<S.dia?"✓ Hecho":i===S.dia?"Te toca":"";
+  return `${sep}<button class="dia${i===S.dia?" hoy":""}" data-dia="${i}"${i===S.dia?' aria-current="true"':""}><span class="n"><small>Día</small>${i+1}</span><span><span class="mini" aria-hidden="true">${p.map(n=>`<i style="height:${alto(n,max)}%"></i>`).join("")}</span><span class="s">${p.join("-")}</span></span><span class="e"><b>${suma(p)}</b>${e}</span></button>`}).join("")}
   <button class="btn block" data-a="editar" style="margin-top:8px">Editar todo el plan</button>`}
 function vProgreso(){const L=S.log;let h=`<div class="cab"><h1>Progreso</h1></div>`;
   if(!L.length)return h+`<section class="card vacio"><p>Aquí verás tus totales y cada entrenamiento.</p><button class="btn pri" data-a="ir-hoy">Ir al día de hoy</button></section>`;
   const tot=r=>suma(r.hechas),lun=ini(Date.now());lun.setDate(lun.getDate()-(lun.getDay()+6)%7);const sem=L.filter(r=>r.t>=+lun),u=L.slice(-10);
-  h+=`<div class="cifras"><div><b>${nf(suma(L.map(tot)))}</b>flexiones en total</div><div><b>${nf(suma(sem.map(tot)))}</b>esta semana</div><div><b>${nf(L.length)}</b>${L.length===1?"entrenamiento":"entrenamientos"}</div><div><b>${nf(Math.max(...L.flatMap(r=>r.hechas)))}</b>mejor serie</div></div>`;
+  h+=metaHTML(false)+`<div class="cifras"><div><b>${nf(suma(L.map(tot)))}</b>flexiones en total</div><div><b>${nf(suma(sem.map(tot)))}</b>esta semana</div><div><b>${nf(L.length)}</b>${L.length===1?"entrenamiento":"entrenamientos"}</div><div><b>${nf(Math.max(...L.flatMap(r=>r.hechas)))}</b>mejor serie</div></div>`;
   if(L.length>1)h+=`<section class="card hist"><h2 class="t3">Flexiones por entrenamiento${L.length>10?" (los 10 últimos)":""}</h2>${barras(u.map(tot),130,0,"Flexiones de los últimos entrenamientos: "+u.map(tot).join(", "))}</section>`;
   const v=todos?L:L.slice(-20);
-  h+=`<h2>Entrenamientos</h2><section class="card filas">${v.slice().reverse().map(r=>`<div class="reg"><div><b>${fecha(r.t)}</b> · Día ${r.dia}<div class="s">${r.hechas.join("-")}</div><span class="hint">${flex(tot(r))}${completo(r)?" · ✓ completo":` de ${suma(r.plan)}`}</span></div><button class="x" data-borra="${r.t}" aria-label="Borrar el entrenamiento del ${fecha(r.t)}">✕</button></div>`).join("")}</section>`;
+  h+=`<h2>Entrenamientos</h2><section class="card filas">${v.slice().reverse().map(r=>`<div class="reg"><div><b>${fecha(r.t)}</b> · ${r.prueba?"Prueba":"Día "+r.dia}<div class="s">${r.hechas.join("-")}</div><span class="hint">${flex(tot(r))}${r.prueba?" seguidas":completo(r)?" · ✓ completo":` de ${suma(r.plan)}`}</span></div><button class="x" data-borra="${r.t}" aria-label="Borrar el entrenamiento del ${fecha(r.t)}">✕</button></div>`).join("")}</section>`;
   if(v.length<L.length)h+=`<button class="btn block" data-a="todos">Ver los ${L.length}</button>`;
   return h}
 let todos=false;
@@ -129,6 +153,7 @@ function ir(t){tab=t;render(`[data-tab="${t}"]`);scrollTo(0,0);if(t==="plan"){co
 let cambio=0,ultPit=-1,reloj=0;
 const fase=f=>{C.fase=f;cambio=Date.now()};
 function empezar(){C={dia:S.dia+1,plan:S.plan[S.dia].slice(),hechas:[],fase:"serie",cuenta:0,hasta:0,total:PREF.descanso,sig:""};abreSesion()}
+function prueba(){C={prueba:true,dia:S.dia+1,plan:[META],hechas:[],fase:"prueba",cuenta:0,hasta:0,total:60,sig:""};abreSesion()}
 function abreSesion(){preparaSonido();enSesion=true;cambio=Date.now();guardia();$("#sesion").hidden=false;fondo(true);aspecto();despierta();
   if(C.fase==="descanso"&&C.hasta<=Date.now())fase("serie");
   clearInterval(reloj);reloj=setInterval(tic,200);pintaSesion()}
@@ -139,18 +164,22 @@ const ajuste=(i,t)=>`<div class="ajuste"><span>${t}</span><div><button class="x"
 function pintaSesion(foco){guardaC();
   const i=C.hechas.length,n=C.plan.length;let h;
   const cab=(t)=>`<div class="ses-c"><button class="btn" data-a="salir">Salir</button><b>${t}</b></div>`;
-  if(C.fase==="serie"){const q=C.plan[i]-C.cuenta;
+  if(C.fase==="prueba"){
+    h=cab("Prueba de máximo")+`<div class="centro"><button class="disco" data-a="sube" aria-label="Contar una flexión. Llevas ${C.cuenta}"><b>${C.cuenta}</b><span>de ${META}</span></button><p class="hint" style="margin:0">Haz todas las que puedas sin parar y toca el círculo en cada una. Si prefieres no tocar, apuntas el número al final.</p></div><button class="btn pri gr block" data-a="acaba">He terminado</button>`;
+  }else if(C.prueba){
+    h=cab("Prueba de máximo")+`<div><h1 id="fin-t" tabindex="-1" style="outline:0">${C.hechas[0]>=META?`¡${C.hechas[0]} seguidas!`:"Prueba hecha"}</h1></div><section class="card campo" style="margin:0"><label for="num">¿Cuántas has hecho seguidas?</label><input id="num" type="number" inputmode="numeric" min="1" max="999" value="${C.hechas[0]||""}"><p class="mal" id="num-mal" role="alert"></p></section><button class="btn pri gr block" data-a="guardar">Guardar</button>`;
+  }else if(C.fase==="serie"){const q=C.plan[i]-C.cuenta;
     h=cab(`Día ${C.dia} · Serie ${i+1} de ${n}`)+pasos()+`<div class="centro"><button class="disco" data-a="cuenta" aria-label="Contar una flexión. Quedan ${q}"><b>${q}</b><span>${C.cuenta?"te quedan":q===1?"flexión":"flexiones"}</span></button><p class="hint" style="margin:0">Deja el móvil en el suelo y toca el círculo en cada flexión, o hazlas y pulsa el botón.</p></div><button class="btn pri gr block" data-a="hecha">${C.cuenta?`Terminar con ${C.cuenta}`:"Serie hecha"}</button>`;
   }else if(C.fase==="descanso"){
     h=cab(`Día ${C.dia} · Descanso`)+pasos()+`<div class="centro"><div class="disco desc" role="timer" aria-label="Descanso"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="pista" cx="60" cy="60" r="54"/><circle class="av" id="arco" cx="60" cy="60" r="54" pathLength="100" stroke-dasharray="100"/></svg><b id="seg"></b></div><p class="luego">Después: ${flex(C.plan[i])}</p></div>${ajuste(i-1,"Has hecho")}<div class="fila-b"><button class="btn gr" data-a="mas15">+15 s</button><button class="btn pri gr" data-a="ya">Empezar ya</button></div>`;
   }else{const r={plan:C.plan,hechas:C.hechas},ok=completo(r),ult=C.dia>=S.plan.length,sg=C.sig||(ok?"sigue":"repite");
     const op=(v,t)=>`<label><input type="radio" name="sig" value="${v}"${sg===v?" checked":""}>${t}</label>`;
-    h=cab(`Día ${C.dia}`)+`<div><h1 id="fin-t" tabindex="-1" style="outline:0">${ok?"¡Día completado!":"Entrenamiento hecho"}</h1><p style="margin:8px 0 0">${flex(suma(C.hechas))}${ok&&suma(C.hechas)===suma(C.plan)?"":` · el plan pedía ${suma(C.plan)}`}</p></div>
+    h=cab(`Día ${C.dia}`)+`<div><h1 id="fin-t" tabindex="-1" style="outline:0">${Math.max(...C.hechas)>=META?`¡${Math.max(...C.hechas)} seguidas!`:ok?"¡Día completado!":"Entrenamiento hecho"}</h1><p style="margin:8px 0 0">${flex(suma(C.hechas))}${ok&&suma(C.hechas)===suma(C.plan)?"":` · el plan pedía ${suma(C.plan)}`}</p></div>
     <section class="card" style="margin:0"><h2 class="t3">¿Cuántas has hecho?</h2>${C.hechas.map((_,k)=>ajuste(k,`Serie ${k+1} <span class="hint">de ${C.plan[k]}</span>`)).join("")}</section>
     <fieldset class="elige"><legend>La próxima vez</legend>${op("sigue",ult?"Dar el plan por terminado":`Pasar al día ${C.dia+1}`)}${op("repite",`Repetir el día ${C.dia}`)}</fieldset><button class="btn pri gr block" data-a="guardar">Guardar</button>`}
   $("#sesion").innerHTML=`<div class="ses">${h}</div>`;
   if(C.fase==="descanso")pintaTiempo();
-  const f=$(foco||(C.fase==="fin"?"#fin-t":C.fase==="serie"?'[data-a="hecha"]':'[data-a="ya"]'));f&&f.focus({preventScroll:true})}
+  const f=$(foco||(C.fase==="fin"?"#fin-t":C.fase==="serie"?'[data-a="hecha"]':C.fase==="prueba"?'[data-a="sube"]':'[data-a="ya"]'));f&&f.focus({preventScroll:true})}
 function pintaTiempo(){const s=Math.max(0,Math.ceil((C.hasta-Date.now())/1000)),e=$("#seg");if(!e)return s;const t=mmss(s);if(e.textContent!==t)e.textContent=t;$("#arco").style.strokeDashoffset=100-Math.min(100,Math.max(0,(C.hasta-Date.now())/C.total/10));return s}
 function tic(){if(!enSesion||!C||C.fase!=="descanso")return;const s=pintaTiempo();
   if(s<=0){const tarde=Date.now()-C.hasta>1500;fase("serie");if(!tarde){pita(880,.5);vibra([300])}pintaSesion();$("#sesion").scrollTop=0;di(`Serie ${C.hechas.length+1}: ${flex(C.plan[C.hechas.length])}`);return}
@@ -159,10 +188,12 @@ function terminaSerie(n){C.hechas.push(n);C.cuenta=0;vibra([80]);
   if(C.hechas.length>=C.plan.length){fase("fin");di("Has terminado")}
   else{C.total=PREF.descanso;C.hasta=Date.now()+C.total*1000;ultPit=-1;fase("descanso");di(`Descanso de ${C.total} segundos`)}
   pintaSesion();$("#sesion").scrollTop=0}
-function guardarSesion(){const sg=$('input[name="sig"]:checked').value;
+function guardarSesion(){const pr=C.prueba,antes=mejor();
+  if(pr){const n=Number($("#num").value);if(!Number.isInteger(n)||n<1||n>999){$("#num-mal").textContent="Escribe un número del 1 al 999.";$("#num").focus();return}C.hechas=[n]}
+  const sg=pr?"":$('input[name="sig"]:checked').value;
   let t=Date.now();while(S.log.some(r=>r.t===t))t++;
-  S.log.push({t,dia:C.dia,plan:C.plan,hechas:C.hechas});S.dia=Math.min(S.plan.length,sg==="sigue"?C.dia:C.dia-1);
-  const ok=guarda();C=null;guardaC();tab="hoy";salSesion();if(ok)toast("Entrenamiento guardado");
+  S.log.push({t,dia:C.dia,plan:C.plan,hechas:C.hechas,...(pr?{prueba:true}:{})});const m=mejor();if(!pr)S.dia=Math.min(S.plan.length,sg==="sigue"?C.dia:C.dia-1);
+  const ok=guarda();C=null;guardaC();tab="hoy";salSesion();if(ok)toast(antes&&m>antes?`Guardado. Tu mejor serie: ${m}`:"Guardado");
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
 /* Sonido, vibración y pantalla encendida */
 let audio=null,vela=null;
@@ -266,7 +297,9 @@ function openInstall(){
 }
 
 /* ===================== EVENTOS ===================== */
-const ACC={empezar,seguir:abreSesion,salir:salSesion,guardar:guardarSesion,editar:hojaPlan,"ir-hoy":()=>ir("hoy"),todos:()=>{todos=true;render()},
+const ACC={empezar,prueba,
+  sube:()=>{C.cuenta=Math.min(999,C.cuenta+1);vibra([25]);if(C.cuenta===META){pita(880,.5);di(META+" seguidas")}pintaSesion()},
+  acaba:()=>{C.hechas=[C.cuenta];fase("fin");pintaSesion()},seguir:abreSesion,salir:salSesion,guardar:guardarSesion,editar:hojaPlan,"ir-hoy":()=>ir("hoy"),todos:()=>{todos=true;render()},
   descartar:()=>pregunta("¿Descartar este entrenamiento?","No se guardarán las series que llevas.","Descartar",()=>{C=null;guardaC();render('[data-a="empezar"]')}),
   ultimo:()=>{S.dia=S.plan.length-1;guarda();render('[data-a="empezar"]')},
   reiniciar:()=>{S.dia=0;guarda();render('[data-a="empezar"]')},
@@ -291,7 +324,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button,[data-cie
   if(d.dia){hojaDia(+d.dia);return}
   if(d.aj){const i=+d.aj;C.hechas[i]=ent(C.hechas[i]+ +d.d,0,999,0);
     const y=$("#sesion").scrollTop,s=`[data-aj="${i}"][data-d="${d.d}"]`;pintaSesion($(s)&&s);$("#sesion").scrollTop=y;if(document.activeElement===document.body)$(`[data-aj="${i}"]:not(:disabled)`).focus();di(String(C.hechas[i]));return}
-  if(d.borra){const r=S.log.find(x=>x.t===+d.borra);if(r)pregunta("¿Borrar este entrenamiento?",`${fecha(r.t)} · Día ${r.dia} · ${flex(suma(r.hechas))}`,"Borrar",()=>{S.log=S.log.filter(x=>x!==r);guarda();render()});return}
+  if(d.borra){const r=S.log.find(x=>x.t===+d.borra);if(r)pregunta("¿Borrar este entrenamiento?",`${fecha(r.t)} · ${r.prueba?"Prueba":"Día "+r.dia} · ${flex(suma(r.hechas))}`,"Borrar",()=>{S.log=S.log.filter(x=>x!==r);guarda();render()});return}
   if(d.pref){PREF[d.pref]=d.v==="true"?true:d.v==="false"?false:d.pref==="descanso"?+d.v:d.v;guardaPref();aspecto();render(`[data-pref="${d.pref}"][data-v="${d.v}"]`);return}
   if(d.guardaDia){const s=leeLinea($("#ed-dia").value);if(!s){$("#ed-mal").textContent=MAL;$("#ed-dia").focus();return}S.plan[+d.guardaDia]=s;const ok=guarda();closeSheet();render(`[data-dia="${d.guardaDia}"]`);if(ok)toast("Día guardado");return}
   if(d.irDia){S.dia=+d.irDia;guarda();closeSheet();ir("hoy");return}
@@ -300,8 +333,9 @@ document.addEventListener("click",e=>{const b=e.target.closest("button,[data-cie
   if(b.id==="inst-exp"){hacerCopia();return}
   if(b.id==="inst-copy"){const u=location.origin+location.pathname;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>{b.textContent="✓ Enlace copiado"}).catch(()=>{b.textContent=u});return}
   if(d.a&&ACC[d.a]){// tras cambiar de fase, un segundo toque sin querer no salta la siguiente
-    if(enSesion&&["hecha","ya","cuenta","guardar"].includes(d.a)&&Date.now()-cambio<500)return;ACC[d.a]()}});
+    if(enSesion&&["hecha","ya","cuenta","guardar","sube","acaba"].includes(d.a)&&Date.now()-cambio<500)return;ACC[d.a]()}});
 document.addEventListener("change",e=>{if(e.target.name==="sig"&&C){C.sig=e.target.value;guardaC()}
+  if(e.target.id==="num"&&C){C.hechas=[ent(e.target.value,0,999,0)];guardaC()}
   if(e.target.id==="arch"&&e.target.files[0]){leeCopia(e.target.files[0]);e.target.value=""}});
 document.addEventListener("keydown",e=>{const s=$("#sheet");if(s.hidden)return;
   if(e.key==="Escape"){closeSheet();return}
